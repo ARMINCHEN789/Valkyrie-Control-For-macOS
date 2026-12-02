@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valkyrie For Mac Control · 软件截图与主题画廊</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 28px 64px;
+    background: #0d1117; color: #e6edf3;
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  }
+  header { max-width: 1200px; margin: 0 auto 34px; }
+  h1 { font-size: 27px; margin: 0 0 8px; letter-spacing: .3px; }
+  .sub { color: #8b949e; font-size: 14px; }
+  .badge {
+    display: inline-block; margin-top: 14px; padding: 5px 12px; border-radius: 20px;
+    background: #1f6feb22; border: 1px solid #1f6feb66; color: #79c0ff; font-size: 12px;
+  }
+  section { max-width: 1200px; margin: 0 auto 44px; }
+  h2 {
+    font-size: 18px; margin: 0 0 6px; padding-bottom: 10px;
+    border-bottom: 1px solid #30363d;
+  }
+  .note { color: #8b949e; font-size: 13px; margin: 0 0 20px; }
+  .grid { display: grid; gap: 18px; }
+  .g-shot { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .g-theme { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
+  figure {
+    margin: 0; background: #161b22; border: 1px solid #30363d;
+    border-radius: 10px; overflow: hidden;
+  }
+  .shot img { width: 100%; display: block; }
+  .theme img { width: 100%; display: block; image-rendering: auto; }
+  figcaption {
+    padding: 10px 12px; font-size: 13px; color: #c9d1d9;
+    border-top: 1px solid #30363d;
+  }
+  figcaption small { display: block; color: #8b949e; font-size: 11px; margin-top: 3px; }
+  .tag {
+    display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 11px;
+    background: #23863633; border: 1px solid #23863666; color: #7ee787;
+  }
+  .tag.warn { background: #d2992233; border-color: #d2992266; color: #e3b341; }
+  .special {
+    max-width: 1200px; margin: 0 auto 44px; padding: 18px 20px;
+    background: #d2992211; border: 1px solid #d2992266; border-radius: 10px;
+  }
+  .special h2 { border: none; color: #e3b341; margin: 0 0 8px; padding: 0; }
+  .special p { margin: 0; font-size: 14px; color: #c9d1d9; }
+  .special code { background: #ffffff12; padding: 1px 5px; border-radius: 4px; }
+  footer { max-width: 1200px; margin: 0 auto; color: #6e7681; font-size: 12px; }
+  a { color: #79c0ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Valkyrie For Mac Control</h1>
+  <div class="sub">VALKYRIE AL125 / AQ125 / CQ125 · 240 × 240 USB 副屏 · macOS 原生控制台与动态仪表盘</div>
+  <div class="badge">15 套动态主题 · 6 张真实运行截图 · 3× 超采样锐化渲染</div>
+</header>
+
+<div class="special">
+  <h2>⚠️ 关于「赛博 HUD」主题</h2>
+  <p>该主题为<strong>作者本机专用定制</strong>：顶部固定显示主板型号
+  <code>ROG STRIX Z690-E GAMING</code> 与 CPU 温度，画面内 CPU / GPU / 内存 / 硬盘型号
+  均来自本机硬件档案（i5-12600K / RX 6600 XT / 32 GB / SN850X）。
+  其它电脑使用会出现型号不符，需修改 <code>Sources/SystemMonitor.swift</code> 中的
+  <code>HardwareProfile</code>。其余 14 套主题为通用指标，可直接换机使用。</p>
+</div>
+
+<section>
+  <h2>软件界面截图</h2>
+  <p class="note">真实运行截屏（2026-12-03）。左侧为 240 × 240 实时画面预览与设置，右侧为推流控制、实时指标与设备信息。</p>
+  <div class="grid g-shot">
+    <figure class="shot"><img src="screenshots/01-console-compass-hud.jpg" alt="深蓝罗盘">
+      <figcaption>深蓝罗盘 · 完整控制台<small>NETWORK / RAM STATUS / GPU RAM 三环 + 推流状态与实时指标</small></figcaption></figure>
+    <figure class="shot"><img src="screenshots/02-console-tech-arcs.jpg" alt="蓝色科技">
+      <figcaption>蓝色科技<small>CPU / GPU / Memory 三段圆弧仪表 + 温度竖条</small></figcaption></figure>
+    <figure class="shot"><img src="screenshots/03-console-card-dashboard.jpg" alt="卡片仪表">
+      <figcaption>卡片仪表<small>六宫格卡片 + 流动彩虹外圈</small></figcaption></figure>
+    <figure class="shot"><img src="screenshots/04-console-rog-split.jpg" alt="ROG 分割">
+      <figcaption>ROG 分割<small>上下双卡，显卡型号 RX 6600 XT</small></figcaption></figure>
+    <figure class="shot"><img src="screenshots/05-console-hero-red.jpg" alt="英雄红">
+      <figcaption>英雄红<small>红色卡片风格，GPU / CPU / 内存占用</small></figcaption></figure>
+    <figure class="shot"><img src="screenshots/06-console-earth-blue.jpg" alt="太空地球">
+      <figcaption>太空地球<small>蓝色地球与等距进度条</small></figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>15 套主题预览</h2>
+  <p class="note">720 × 720 超采样原图。<code>themes-screen240/</code> 目录另有 15 张 240 × 240 送屏等效图，与副屏真实显示一致。</p>
+  <div class="grid g-theme">
+    <figure class="theme"><img src="themes/00-cyan-aurora.png" alt="极光青"><figcaption>极光青 <span class="tag">仪表盘</span></figcaption></figure>
+    <figure class="theme"><img src="themes/01-violet-nebula.png" alt="星云紫"><figcaption>星云紫 <span class="tag">仪表盘</span></figcaption></figure>
+    <figure class="theme"><img src="themes/02-amber-lava.png" alt="熔岩橙"><figcaption>熔岩橙 <span class="tag">仪表盘</span></figcaption></figure>
+    <figure class="theme"><img src="themes/03-mono-minimal.png" alt="极简白"><figcaption>极简白 <span class="tag">仪表盘</span></figcaption></figure>
+    <figure class="theme"><img src="themes/04-clock-gauge.png" alt="时钟仪表"><figcaption>时钟仪表 <span class="tag">截图复刻</span></figcaption></figure>
+    <figure class="theme"><img src="themes/05-plasma-orb.png" alt="能量球"><figcaption>能量球 <span class="tag">截图复刻</span></figcaption></figure>
+    <figure class="theme"><img src="themes/06-card-dashboard.png" alt="卡片仪表"><figcaption>卡片仪表 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/07-rog-split.png" alt="ROG 分割"><figcaption>ROG 分割 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/08-hero-red.png" alt="英雄红"><figcaption>英雄红 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/09-earth-blue.png" alt="太空地球"><figcaption>太空地球 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/10-cyber-hud.png" alt="赛博 HUD"><figcaption>赛博 HUD <span class="tag warn">本机专用</span></figcaption></figure>
+    <figure class="theme"><img src="themes/11-neon-cards.png" alt="霓虹描边"><figcaption>霓虹描边 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/12-purple-rings.png" alt="紫霓虹"><figcaption>紫霓虹 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/13-tech-arcs.png" alt="蓝色科技"><figcaption>蓝色科技 <span class="tag">官方风格</span></figcaption></figure>
+    <figure class="theme"><img src="themes/14-compass-hud.png" alt="深蓝罗盘"><figcaption>深蓝罗盘 <span class="tag">官方风格</span></figcaption></figure>
+  </div>
+</section>
+
+<footer>
+  详细文档见 <a href="../README.md">README.md</a> · 推送凭据配置见
+  <a href="../TOKEN_SETUP.md">TOKEN_SETUP.md</a> · 非 VALKYRIE 官方产品
+</footer>
+</body>
+</html>

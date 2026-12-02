@@ -1,0 +1,41 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# 构建产物（源码可自行编译，不入库）
+build/
+*.o
+*.app/
+*.icns
+*.log
+Assets/AppIcon.iconset/
+
+# 本地临时预览 / 调试输出
+previews/
+inject_*.png
+inject_*.gif
+inject_*.mp4
+theme_*.png
+panel_preview*.png
+usbtest.log
+
+# Xcode / SwiftPM
+*.xcodeproj/
+*.xcworkspace/
+.swiftpm/
+DerivedData/
+
+# 凭据：任何 token / 密码文件都绝不入库
+# （注意：不要用 *_token* 之类宽泛模式，会误伤 Tools/setup_github_token.sh）
+*.token
+*.pat
+token.txt
+TOKEN.txt
+.env
+.env.*
+*.pem
+*.key
+credentials*
+secrets.*
