@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import Darwin          // flock / open：内核级实例锁
 
 enum ConnectionState: String {
     case idle = "待机中"
@@ -247,12 +248,34 @@ final class AppModel: ObservableObject {
     }
 
     /// 启动后自动推流：检测到设备就直接点亮副屏，无需手动点击按钮。
+    /// 黑苹果开机时副屏 USB 枚举可能晚于 App 启动，故未检测到时有限次重试，
+    /// 避免界面一直停在「散热器已连接 · 待推流」却不推流。
     func autoStartIfDevicePresent() {
-        if ValkyrieDriver.isDevicePresent() {
+        devicePresent = ValkyrieDriver.isDevicePresent()
+        if devicePresent {
             appendLog("检测到散热器，启动后自动推流")
             engine.start()
         } else {
-            appendLog("启动时未检测到散热器；插入后可点击「开始推流」或重启 App")
+            appendLog("启动时未检测到散热器，等待 USB 枚举…")
+            waitForDeviceAndStart(remaining: 20)
+        }
+    }
+
+    /// 每 3 秒探测一次（最多 60 秒），设备一出现就自动开始推流。
+    private func waitForDeviceAndStart(remaining: Int) {
+        guard remaining > 0 else {
+            appendLog("仍未检测到散热器；插入后点击「开始推流」或重启 App")
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            self.devicePresent = ValkyrieDriver.isDevicePresent()
+            if self.devicePresent {
+                self.appendLog("散热器已就绪，自动开始推流")
+                self.engine.start()
+            } else {
+                self.waitForDeviceAndStart(remaining: remaining - 1)
+            }
         }
     }
 
@@ -383,7 +406,8 @@ final class AppModel: ObservableObject {
         if enabled {
             let executable = Bundle.main.bundlePath + "/Contents/MacOS/ValkyrieForMacControl"
             let plist: [String: Any] = [
-                "Label": "com.vkfusion.VKForFusion",
+                // Label 必须与 plist 文件名一致，否则 launchd 拒绝加载
+                "Label": "com.valkyrie.maccontrol",
                 "ProgramArguments": [executable],
                 "RunAtLoad": true,
                 "KeepAlive": false
@@ -405,9 +429,14 @@ final class AppModel: ObservableObject {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
-    private var lockPath: String?
+    private var lockFD: Int32 = -1
+    private var reopenObserver: NSObjectProtocol?
+    private var reopenRetry = 0
     private var statusItem: NSStatusItem?
     private weak var mainWindow: NSWindow?
+
+    /// 重复启动时用它唤起已经运行的那个实例（菜单栏模式下主窗口是隐藏的）。
+    private static let reopenNotification = "com.valkyrie.maccontrol.reopen"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 菜单栏 App：不显示 Dock 图标，仅顶部状态栏图标
@@ -428,14 +457,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         guard acquireLock() else {
-            let alert = NSAlert()
-            alert.messageText = "Valkyrie For Mac Control 已在运行"
-            alert.informativeText = "同一时间只能有一个实例控制副屏，请切换到已打开的窗口。"
-            alert.addButton(withTitle: "确定")
-            alert.runModal()
+            // 确实已有实例在控制副屏：把它的主窗口带到前台，本次启动静默退出。
+            // 菜单栏模式下主窗口是隐藏的，旧版只弹「已在运行」会让用户完全打不开界面。
+            activateExistingInstance()
             NSApp.terminate(nil)
             return
         }
+        installReopenHandler()
         setupMenuBarIcon()
         // 延迟一拍，等 SwiftUI 主窗口创建完成再关联；同时立刻尝试自动推流。
         Task { @MainActor in
@@ -448,7 +476,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let lockPath { try? FileManager.default.removeItem(atPath: lockPath) }
+        // flock 由内核持有：正常退出显式解锁；崩溃 / 强制退出 / 断电时内核自动释放，
+        // 因此再也不会留下陈旧锁文件导致「已在运行」误判。锁文件本身不删除（避免竞态）。
+        if lockFD >= 0 {
+            flock(lockFD, LOCK_UN)
+            close(lockFD)
+            lockFD = -1
+        }
+        if let observer = reopenObserver {
+            DistributedNotificationCenter.default().removeObserver(observer)
+            self.reopenObserver = nil
+        }
     }
 
     // 关掉主窗口不退出程序，继续在菜单栏运行并推流。
@@ -526,6 +564,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             window.makeKeyAndOrderFront(nil)
         }
+    }
+
+    // MARK: - 重复启动：唤起已有实例
+
+    /// 另一个实例已在跑时调用：广播通知让其显示主窗口，并把它激活到前台。
+    private func activateExistingInstance() {
+        let center = DistributedNotificationCenter.default()
+        center.post(name: NSNotification.Name(Self.reopenNotification),
+                    object: nil, userInfo: nil)
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.valkyrie.maccontrol"
+        let myPID = Int(ProcessInfo.processInfo.processIdentifier)
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        where Int(app.processIdentifier) != myPID {
+            app.unhide()
+            app.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        }
+    }
+
+    /// 持锁的主实例监听「再次打开」，把隐藏的主窗口显示出来。
+    private func installReopenHandler() {
+        reopenObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(Self.reopenNotification),
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.showMainWindow() }
+        }
+    }
+
+    private func showMainWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if mainWindow == nil { captureMainWindow() }
+        guard let window = mainWindow else {
+            // SwiftUI 窗口可能还没创建完，有限次重试后放弃
+            if reopenRetry < 4 {
+                reopenRetry += 1
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    Task { @MainActor in self?.showMainWindow() }
+                }
+            }
+            return
+        }
+        reopenRetry = 0
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// 主目录导出 720×720 高分辨率预览；screen240/ 导出送屏等效 240×240 对照图。
@@ -615,31 +696,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 用独占锁文件防止两个进程同时抢 bulk 端点（会导致设备失联）。
+    /// 内核级独占锁：防止两个进程同时抢 bulk 端点（会导致设备失联）。
+    ///
+    /// 旧实现用「O_EXCL 创建文件 + 读 PID + kill(pid,0)」判断是否残留。
+    /// 问题：崩溃/强制退出后锁文件仍在，而里面的旧 PID 会被系统复用给别的进程，
+    /// kill(pid,0) 返回成功 → 永远误判「已在运行」，用户每次开机都打不开 App。
+    ///
+    /// flock 由内核按打开的文件描述符持有：进程退出、被 kill -9、崩溃、断电时
+    /// 内核自动释放，锁文件留不留都无所谓，从根上消除陈旧锁与 PID 复用误判。
     private func acquireLock() -> Bool {
         let directory = NSString(string: "~/Library/Application Support/Valkyrie For Mac Control").expandingTildeInPath
         try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         let path = directory + "/instance.lock"
 
-        func tryCreate() -> Bool {
-            let descriptor = path.withCString { open($0, O_WRONLY | O_CREAT | O_EXCL, 0o600) }
-            guard descriptor >= 0 else { return false }
-            let pid = "\(ProcessInfo.processInfo.processIdentifier)"
-            pid.withCString { _ = write(descriptor, $0, strlen($0)) }
-            close(descriptor)
-            lockPath = path
-            return true
+        let fd = path.withCString { open($0, O_WRONLY | O_CREAT, 0o600) }
+        guard fd >= 0 else { return false }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            return false   // 确实有另一个活着的实例持有锁
         }
 
-        if tryCreate() { return true }
-
-        // 上次异常退出留下的陈旧锁：确认 PID 已不存在后清理并重试
-        if let contents = try? String(contentsOfFile: path),
-           let pid = Int32(contents.trimmingCharacters(in: .whitespacesAndNewlines)),
-           kill(pid, 0) != 0 {
-            try? FileManager.default.removeItem(atPath: path)
-            return tryCreate()
-        }
-        return false
+        // 写入 PID 仅供人工诊断，不再作为「实例是否存活」的判定依据
+        ftruncate(fd, 0)
+        lseek(fd, 0, SEEK_SET)
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        pid.withCString { _ = write(fd, $0, strlen($0)) }
+        lockFD = fd
+        return true
     }
 }
