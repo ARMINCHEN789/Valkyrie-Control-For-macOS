@@ -1,5 +1,10 @@
 # Valkyrie For Mac Control
 
+[![版本](https://img.shields.io/badge/version-1.3.3-blue.svg)](https://github.com/ARMINCHEN789/Valkyrie-Control-For-macOS/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-12%2B-lightgrey.svg)](https://github.com/ARMINCHEN789/Valkyrie-Control-For-macOS/releases/latest)
+
+**当前版本：v1.3.3**（[下载 / 更新日志](https://github.com/ARMINCHEN789/Valkyrie-Control-For-macOS/releases/latest)）
+
 > 为 **VALKYRIE VK AL125 / AQ125 / CQ125**（240 × 240 USB 副屏）打造的 macOS 原生控制台与动态仪表盘推流软件。
 > 纯 Swift / SwiftUI / AppKit / IOKit 实现，不依赖任何第三方库，直接通过 USB 把 16 套动态主题推送到机箱副屏。
 
@@ -159,7 +164,17 @@ VALKYRIE AL125 是瓦尔基里散热器上盖的一块 **240 × 240 圆形/方�
 | :---: | :---: |
 | ![双向波纹](docs/themes/15-dual-wave.png) | ![双向波纹 CPU 页](docs/themes/15-dual-wave-cpu.png) |
 
-*两条数据弧的起点都锚在正右 3 点：粉弧向上（CPU 占用率）、青弧向下（GPU 占用率），起点不动、末端随占用率伸缩；右上象限粉弧下方保留参考图的细白线；内圈约 22 枚高低不齐的尖三角齿随时间流动。中间文字每 5 秒在 GPU 温度/风扇与 CPU 占用/频率之间轮换。*
+按用户提供的副屏实拍视频逐帧复刻，是该主题最讲究细节的一款，结构自上而下分为五层：
+
+| 元素 | 说明 |
+| :--- | :--- |
+| 外侧白圆线 | 3→6→9→12 点走主半径，12 点处向内凹一个直角台阶，右上象限 12→3 点以更细的半径继续走线，3 点再外扩回主半径——是完整闭合的一圈 |
+| 粉红数据弧 | 起点略偏 3 点上方，向上延伸到 12 点，长度 = **GPU 占用率**（起点不动，只有末端随占用率伸缩） |
+| 青色数据弧 | 起点略偏 3 点下方，向下延伸到 6 点，长度 = **CPU 占用率**；半径比波形线更靠圆心，不压住波形。两条弧起点错开留出可见空隙 |
+| 锯齿波形线 | 紧贴白圆线内侧，约 22 枚高低不齐的尖三角齿，随时间缓慢流动：同一段弧有时平、有时尖（6 点方向齿最尖、12 点方向最平，并叠加缓慢的呼吸起伏） |
+| 中央文字 | 每 5 秒在「GPU 温度/风扇」与「CPU 占用/频率」两页之间轮换，即上表两页预览 |
+
+两条数据弧的长度实时跟随各自占用率，是纯动态指标；波形与呼吸为慢速动效，避免高频闪烁。配色与几何（半径、凹口台阶、弧间隙）均按实拍图测量还原。
 
 ---
 

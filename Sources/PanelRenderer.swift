@@ -1845,7 +1845,7 @@ final class PanelRenderer {
         let radius: CGFloat = 104         // 外侧光滑白圆线主半径
         let waveR: CGFloat = 97           // 锯齿线：紧贴白线内侧
         let warm = Self.rgb(255, 248, 231)
-        let t = CGFloat(phase * 1.15)
+        let t = CGFloat(phase * 0.5)   // 波形流动速度：放慢，避免齿滚得太快
 
         // ① 外侧光滑白圆线：3→6→9→12 点走主半径；12 点处径向内凹一个直角台阶，
         //    然后「右上象限 12→3 点」继续走细白线（参考图注解「这里有条线」），
@@ -1889,19 +1889,22 @@ final class PanelRenderer {
         ctx.strokePath()
         ctx.restoreGState()
 
-        // ③ 两条数据宽带：粉红 = CPU 占用率，青色 = GPU 占用率。
-        //    参考图注解「红色部分这里是起点」→ 两条弧的起点都锚在 3 点（正右），
-        //    粉弧从 3 点向上（负角）长到 12 点，青弧从 3 点向下（正角）长到 6 点。
-        //    增长率才是占用率：起点固定不动，只让末端随 CPU/GPU 变化。
+        // ③ 两条数据宽带（按用户 13:34 要求）：青色 = CPU 占用率，粉红 = GPU 占用率。
+        //    两条弧的起点都锚在 3 点（正右）：粉弧向上（负角）长到 12 点，
+        //    青弧向下（正角）长到 6 点；起点不动，末端随占用率伸缩。
+        // 粉弧在白线外侧；青弧移到锯齿波形线（waveR≈97）内侧，不再压住波形。
         let cpu = max(0, min(100, s.cpuUsage))
         let gpu = max(0, min(100, s.gpuUsage ?? 0))
         // 长度严格随占用率走：0% 时只有一小截，100% 时到顶/到底。
-        let pinkSweep = 0.12 + cpu / 100 * 1.38             // 3 点 → 12 点
-        let cyanSweep = 0.12 + gpu / 100 * 1.33             // 3 点 → 6 点
-        bandArc(c, notchR + 9, 0.0, -pinkSweep, 12,
+        let pinkSweep = 0.12 + gpu / 100 * 1.38             // 粉弧长度 ← GPU
+        let cyanSweep = 0.12 + cpu / 100 * 1.33             // 青弧长度 ← CPU
+        // 粉弧起点适度下移（略偏上），青弧起点仍略偏下，两者留空隙
+        let pinkStart: CGFloat = -0.03
+        let cyanStart: CGFloat = 0.09
+        bandArc(c, notchR + 9, pinkStart, pinkStart - pinkSweep, 12,
                 [Self.rgb(236, 26, 198), Self.rgb(255, 62, 190)], ctx)
-        // 青弧比粉弧更靠圆心（用户要求「绿色再往中心一些」）
-        bandArc(c, radius - 22, 0.0, cyanSweep, 12,
+        // 波形振幅最大约 7.6px，waveR-8≈89 是波形最内侧；青弧放 radius-24=80
+        bandArc(c, radius - 24, cyanStart, cyanStart + cyanSweep, 12,
                 [Self.rgb(40, 214, 226), Self.rgb(96, 246, 234)], ctx)
 
         // 中央数据：每 5 秒在「GPU 温度 / 转速」与「CPU 占用 / 频率」之间轮换，
