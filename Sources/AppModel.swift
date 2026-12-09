@@ -621,6 +621,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var s = monitor.read()
         Thread.sleep(forTimeInterval: 0.7)
         s = monitor.read()
+        // 调试用：VK_PREVIEW_PHASE=7.2 可导出轮播主题的另一页
+        let previewPhase = Double(ProcessInfo.processInfo
+            .environment["VK_PREVIEW_PHASE"] ?? "") ?? 2.2
 
         var lines: [String] = []
         var hiResTime: TimeInterval = 0, screenTime: TimeInterval = 0
@@ -630,7 +633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             // 高分辨率预览：3x 超采样原图，字更大更清晰
             let t0 = CFAbsoluteTimeGetCurrent()
-            let hiRes = renderer.renderHiRes(s, theme: theme, phase: 2.2)
+            let hiRes = renderer.renderHiRes(s, theme: theme, phase: previewPhase)
             hiResTime += CFAbsoluteTimeGetCurrent() - t0
             if let data = NSBitmapImageRep(cgImage: hiRes)
                 .representation(using: .png, properties: [:]) {
@@ -640,7 +643,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
             // 送屏等效：超采样降采样到 240×240，与真实副屏一致
             let t1 = CFAbsoluteTimeGetCurrent()
-            let screen = renderer.render(s, theme: theme, phase: 2.2)
+            let screen = renderer.render(s, theme: theme, phase: previewPhase)
             screenTime += CFAbsoluteTimeGetCurrent() - t1
             if let data = NSBitmapImageRep(cgImage: screen)
                 .representation(using: .png, properties: [:]) {

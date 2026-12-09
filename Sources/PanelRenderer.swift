@@ -21,6 +21,7 @@ enum PanelTheme: String, CaseIterable, Identifiable {
     case purpleRings = "紫霓虹"
     case techArcs = "蓝色科技"
     case compassHUD = "深蓝罗盘"
+    case dualWave = "双向波纹"
 
     var id: String { rawValue }
 
@@ -41,6 +42,7 @@ enum PanelTheme: String, CaseIterable, Identifiable {
         case .purpleRings:   return (236, 92, 196)
         case .techArcs:      return (120, 190, 255)
         case .compassHUD:    return (86, 230, 246)
+        case .dualWave:      return (214, 92, 232)
         }
     }
 
@@ -110,11 +112,15 @@ final class PanelRenderer {
         case .purpleRings:    drawPurpleRings(s, in: context, phase: phase)
         case .techArcs:       drawTechArcs(s, in: context, phase: phase)
         case .compassHUD:     drawCompassHUD(s, in: context, phase: phase)
+        case .dualWave:       drawDualWave(s, in: context, phase: phase)
         default:              draw(s, in: context, theme: theme)
         }
         // 所有主题统一「拉到位」：贴边立体外框；卡片仪表用流动彩虹外圈
         if theme == .cardDashboard {
             rainbowFrame(context, phase: phase)
+        } else if theme == .dualWave {
+            // 圆形满屏主题：外框压暗，不抢圆环与彩弧
+            frame3D(context, Self.rgb(92, 62, 116))
         } else {
             frame3D(context, Self.rgb(theme.accent.0, theme.accent.1, theme.accent.2))
         }
@@ -1687,6 +1693,248 @@ final class PanelRenderer {
 
         label(s.cpuName, x: 120, y: 234, size: 11, color: white,
               bold: true, align: .center, context: ctx)
+    }
+
+    // MARK: 12. 双向波纹（用户提供的特写图 + 4.7s 实拍视频复刻）
+
+    /// 标准三角波 -1...1：用于生成截图里那种尖锐的锯齿齿形。
+    private func triangle(_ x: CGFloat) -> CGFloat {
+        2 / .pi * asin(sin(x))
+    }
+
+    /// 确定性伪随机噪声：同一个齿在每一帧都得到相同的值，不会闪烁；
+    /// 但不同齿的高度、尖点位置各不相同，得到参考图那种不规则锯齿。
+    private func waveNoise(_ n: Int) -> CGFloat {
+        var x = UInt64(bitPattern: Int64(n &* 2654435761 &+ 1013904223))
+        x ^= x >> 13
+        x &*= 1274126177
+        x ^= x >> 16
+        return CGFloat(x & 0xFFFF) / 65535.0
+    }
+
+    /// 双向波纹：约 22 枚干净尖三角齿，每齿高度随机但齿宽均匀；
+    /// 参考实拍就是这种「大致均匀、高低略不齐」的手绘锯齿，不是标准三角波，
+    /// 也不是密集噪声。随时间整体流动，齿高由固定种子决定不会闪烁。
+    private func dualWaveAmplitude(_ a: CGFloat, _ t: CGFloat,
+                                   _ envelope: CGFloat) -> CGFloat {
+        // a 的范围是 0…1.5π（约 4.71 rad），乘 4.6 恰好约 22 齿
+        let pos = a * 4.6 + t * 1.1
+        let i = Int(floor(pos))
+        let f = pos - CGFloat(i)
+        let tri: CGFloat = 1 - abs(2 * f - 1)     // 0 → 1 → 0，对称尖三角
+        let h = 0.55 + waveNoise(i) * 0.45         // 齿高 0.55…1.0 随机
+        return (tri * h * 2 - 1) * envelope
+    }
+
+    /// 带渐变与流光的粗弧段（洋红 / 青色两条数据弧）。
+    private func waveArc(_ c: CGPoint, _ r: CGFloat, _ start: CGFloat,
+                         _ sweep: CGFloat, _ colors: [CGColor],
+                         _ phase: TimeInterval, _ ctx: CGContext) {
+        guard sweep > 0.02 else { return }
+        let arc = CGMutablePath()
+        arc.addArc(center: c, radius: r, startAngle: start,
+                   endAngle: start + sweep, clockwise: false)
+
+        // 外辉光
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 11,
+                      color: colors.last?.copy(alpha: 0.85))
+        ctx.setStrokeColor(colors[0].copy(alpha: 0.32)!)
+        ctx.setLineWidth(19)
+        ctx.setLineCap(.butt)
+        ctx.addPath(arc)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // 主体：沿弦方向的线性渐变填进描边区域
+        ctx.saveGState()
+        ctx.addPath(arc)
+        ctx.setLineWidth(12)
+        ctx.setLineCap(.butt)
+        ctx.replacePathWithStrokedPath()
+        ctx.clip()
+        let p0 = CGPoint(x: c.x + cos(start) * r, y: c.y + sin(start) * r)
+        let p1 = CGPoint(x: c.x + cos(start + sweep) * r,
+                         y: c.y + sin(start + sweep) * r)
+        linear(ctx, p0, p1, colors)
+        ctx.restoreGState()
+
+        // 流光：一小段亮白沿弧循环移动
+        let travel = CGFloat((phase * 0.55).truncatingRemainder(dividingBy: 1))
+        let head = start + sweep * travel
+        let tail = max(start, head - 0.15)
+        ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.55))
+        ctx.setLineWidth(12)
+        ctx.setLineCap(.butt)
+        ctx.addArc(center: c, radius: r, startAngle: tail,
+                   endAngle: head, clockwise: false)
+        ctx.strokePath()
+    }
+
+    /// 参考图里的粉/青弧是「等宽色带」而非细描边，用填充环形扇区实现。
+    /// from → to 可为负向（粉弧从 3 点向上走），因此按差值决定绘制方向。
+    private func bandArc(_ c: CGPoint, _ centerR: CGFloat, _ from: CGFloat,
+                         _ to: CGFloat, _ width: CGFloat,
+                         _ colors: [CGColor], _ ctx: CGContext) {
+        let sweep = to - from
+        guard abs(sweep) > 0.02, colors.count >= 2 else { return }
+        let clockwise = sweep < 0
+        let inner = centerR - width / 2
+        let outer = centerR + width / 2
+        let path = CGMutablePath()
+        path.addArc(center: c, radius: outer, startAngle: from,
+                    endAngle: to, clockwise: clockwise)
+        path.addArc(center: c, radius: inner, startAngle: to,
+                    endAngle: from, clockwise: !clockwise)
+        path.closeSubpath()
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.clip()
+        linear(ctx, CGPoint(x: c.x + cos(from) * centerR, y: c.y + sin(from) * centerR),
+               CGPoint(x: c.x + cos(to) * centerR, y: c.y + sin(to) * centerR), colors)
+        ctx.restoreGState()
+        // 细微亮边，模拟实拍里的发光边
+        ctx.setStrokeColor(colors.last!.copy(alpha: 0.55)!)
+        ctx.setLineWidth(0.8)
+        ctx.addPath(path)
+        ctx.strokePath()
+    }
+
+    private func thousands(_ x: Double?) -> String {
+        guard let x else { return "--" }
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 0
+        return f.string(from: NSNumber(value: x)) ?? "\(Int(x))"
+    }
+
+    private func drawDualWave(_ s: SensorSnapshot, in ctx: CGContext,
+                              phase: TimeInterval) {
+        // 参考图是暖黑棕底，不是蓝紫渐变
+        linear(ctx, CGPoint(x: 0, y: 0), CGPoint(x: 240, y: 240),
+               [Self.rgb(26, 19, 15), Self.rgb(7, 5, 4)])
+        let halo: [CGColor] = [
+            CGColor(red: 0.16, green: 0.10, blue: 0.07, alpha: 0.45),
+            CGColor(red: 0.03, green: 0.02, blue: 0.01, alpha: 0)
+        ]
+        if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                              colors: halo as CFArray, locations: [0, 1]) {
+            ctx.drawRadialGradient(g, startCenter: CGPoint(x: 120, y: 120),
+                                   startRadius: 0,
+                                   endCenter: CGPoint(x: 120, y: 120),
+                                   endRadius: 122, options: [])
+        }
+        // 屏幕微尘质感
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.28))
+        for item in [(43.0, 52.0, 0.9), (196.0, 62.0, 0.7), (36.0, 168.0, 0.8),
+                     (205.0, 186.0, 0.7), (74.0, 205.0, 0.6), (170.0, 42.0, 0.6)] {
+            ctx.fillEllipse(in: CGRect(x: item.0, y: item.1,
+                                       width: item.2, height: item.2))
+        }
+
+        let c = CGPoint(x: 116, y: 124)
+        // 实测：12 点白线 r≈88、6 点 r≈119、3 点 r≈98、9 点 r≈107
+        // —— 圆心略偏上、半径约 103；锯齿线紧贴白线内侧约 7px。
+        let radius: CGFloat = 104         // 外侧光滑白圆线主半径
+        let waveR: CGFloat = 97           // 锯齿线：紧贴白线内侧
+        let warm = Self.rgb(255, 248, 231)
+        let t = CGFloat(phase * 1.15)
+
+        // ① 外侧光滑白圆线：3→6→9→12 点走主半径；12 点处径向内凹一个直角台阶，
+        //    然后「右上象限 12→3 点」继续走细白线（参考图注解「这里有条线」），
+        //    到 3 点再径向外扩回主半径 —— 整条白线是闭合的一圈，不是只画四分之三。
+        let notchR = radius - 9
+        let outline = CGMutablePath()
+        outline.addArc(center: c, radius: radius, startAngle: 0,
+                       endAngle: 1.5 * .pi, clockwise: false)   // 3→6→9→12 点
+        outline.addLine(to: CGPoint(x: c.x, y: c.y - notchR))   // 12 点内凹台阶
+        outline.addArc(center: c, radius: notchR, startAngle: -0.5 * .pi,
+                       endAngle: 0, clockwise: false)           // 12→3 点细白线
+        outline.addLine(to: CGPoint(x: c.x + radius, y: c.y))   // 3 点外扩台阶
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 5,
+                      color: CGColor(red: 1, green: 0.94, blue: 0.78, alpha: 0.40))
+        ctx.setStrokeColor(warm.copy(alpha: 0.95)!)
+        ctx.setLineWidth(1.7)
+        ctx.addPath(outline)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // ② 锯齿波浪线：在白圆线内侧、紧贴白线，只画 3→6→9→12 点（右上粉弧段没有）。
+        let wave = CGMutablePath()
+        let steps = 480
+        let span = 1.5 * .pi
+        for i in 0...steps {
+            let a = CGFloat(i) / CGFloat(steps) * span
+            var envelope: CGFloat = 1
+            if a < 0.025 { envelope = a / 0.025 }                 // 3 点几乎立刻满幅
+            if a > span - 0.025 { envelope = (span - a) / 0.025 }  // 12 点同样
+            let r = waveR + dualWaveAmplitude(a, t, envelope) * 4.6
+            let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+            if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
+        }
+        ctx.saveGState()
+        ctx.setShadow(offset: .zero, blur: 4,
+                      color: CGColor(red: 1, green: 0.93, blue: 0.76, alpha: 0.42))
+        ctx.setStrokeColor(warm.copy(alpha: 0.95)!)
+        ctx.setLineWidth(1.7)
+        ctx.addPath(wave)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // ③ 两条数据宽带：粉红 = CPU 占用率，青色 = GPU 占用率。
+        //    参考图注解「红色部分这里是起点」→ 两条弧的起点都锚在 3 点（正右），
+        //    粉弧从 3 点向上（负角）长到 12 点，青弧从 3 点向下（正角）长到 6 点。
+        //    增长率才是占用率：起点固定不动，只让末端随 CPU/GPU 变化。
+        let cpu = max(0, min(100, s.cpuUsage))
+        let gpu = max(0, min(100, s.gpuUsage ?? 0))
+        let pinkSweep = 0.30 + cpu / 100 * 1.20             // 3 点 → 12 点
+        let cyanSweep = 0.30 + gpu / 100 * 1.15             // 3 点 → 6 点
+        bandArc(c, notchR + 9, 0.0, -pinkSweep, 12,
+                [Self.rgb(236, 26, 198), Self.rgb(255, 62, 190)], ctx)
+        bandArc(c, radius - 11, 0.0, cyanSweep, 12,
+                [Self.rgb(40, 214, 226), Self.rgb(96, 246, 234)], ctx)
+
+        // 中央数据：每 5 秒在「GPU 温度 / 转速」与「CPU 占用 / 频率」之间轮换，
+        // 与实拍视频里的数据轮播一致；日期时间始终为系统实时值。
+        let page = Int((phase + 2.2) / 5.0) % 2
+        let tag: String, big: String, sub: String
+        if page == 0 {
+            tag = "GPU"
+            big = v(s.gpuTemp, "%.0f") + "°C"
+            sub = thousands(s.fanRPM) + " RPM"
+        } else {
+            tag = "CPU"
+            big = v(s.cpuUsage, "%.0f") + "%"
+            sub = v(s.cpuGHz, "%.2f") + " GHz"
+        }
+        var bigSize: CGFloat = 37
+        while bigSize > 22 && measure(big, size: bigSize, bold: true, ctx) > 150 {
+            bigSize -= 1
+        }
+
+        label(fmt(s.date, "yyyy/MM/dd"), x: 120, y: 72, size: 16,
+              color: warm, bold: true, align: .center, context: ctx)
+        label(fmt(s.date, "HH:mm"), x: 120, y: 111, size: 41,
+              color: warm, bold: true, relief: true, align: .center,
+              context: ctx)
+
+        ctx.setStrokeColor(warm.copy(alpha: 0.85)!)
+        ctx.setLineWidth(1.4)
+        ctx.move(to: CGPoint(x: 56, y: 128))
+        ctx.addLine(to: CGPoint(x: 99, y: 128))
+        ctx.move(to: CGPoint(x: 141, y: 128))
+        ctx.addLine(to: CGPoint(x: 184, y: 128))
+        ctx.strokePath()
+        label(tag, x: 120, y: 133, size: 12, color: warm, bold: true,
+              align: .center, context: ctx)
+
+        label(big, x: 120, y: 169, size: bigSize, color: warm,
+              bold: true, relief: true,
+              glow: CGColor(red: 1, green: 0.86, blue: 0.58, alpha: 0.5),
+              align: .center, context: ctx)
+        label(sub, x: 120, y: 191, size: 16, color: warm, bold: true,
+              align: .center, context: ctx)
     }
 
     // MARK: - Pixel conversion
