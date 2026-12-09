@@ -1712,9 +1712,11 @@ final class PanelRenderer {
         return CGFloat(x & 0xFFFF) / 65535.0
     }
 
-    /// 双向波纹：约 22 枚干净尖三角齿，每齿高度随机但齿宽均匀；
-    /// 参考实拍就是这种「大致均匀、高低略不齐」的手绘锯齿，不是标准三角波，
-    /// 也不是密集噪声。随时间整体流动，齿高由固定种子决定不会闪烁。
+    /// 双向波纹：约 22 枚尖三角齿。注解明确指出「这条线不是一成不变的，
+    /// 是有变化的 —— 有时候平有时候尖」。所以齿高跨度很大（0.10…1.0，
+    /// 有的几乎被抹平、有的很尖），并且叠加：
+    ///  · 沿圆周的空间包络 —— 6 点方向最尖、12 点方向最平；
+    ///  · 随时间缓慢呼吸的整体幅度 —— 同一段波浪时平时尖。
     private func dualWaveAmplitude(_ a: CGFloat, _ t: CGFloat,
                                    _ envelope: CGFloat) -> CGFloat {
         // a 的范围是 0…1.5π（约 4.71 rad），乘 4.6 恰好约 22 齿
@@ -1722,8 +1724,13 @@ final class PanelRenderer {
         let i = Int(floor(pos))
         let f = pos - CGFloat(i)
         let tri: CGFloat = 1 - abs(2 * f - 1)     // 0 → 1 → 0，对称尖三角
-        let h = 0.55 + waveNoise(i) * 0.45         // 齿高 0.55…1.0 随机
-        return (tri * h * 2 - 1) * envelope
+        // 齿高随机且跨度极大：接近 0 的齿几乎平直，接近 1 的齿很尖
+        let h = 0.10 + waveNoise(i) * 0.90
+        // 空间包络：a=π/2（6 点）最尖，a=1.5π（12 点）最平
+        let spatial: CGFloat = 0.22 + 0.78 * (0.5 + 0.5 * sin(a))
+        // 时间呼吸：整圈幅度在 0.5…1.0 之间缓慢起伏
+        let breath: CGFloat = 0.5 + 0.5 * (0.5 + 0.5 * sin(t * 0.6))
+        return (tri * h * 2 - 1) * envelope * spatial * breath
     }
 
     /// 带渐变与流光的粗弧段（洋红 / 青色两条数据弧）。
@@ -1869,7 +1876,7 @@ final class PanelRenderer {
             var envelope: CGFloat = 1
             if a < 0.025 { envelope = a / 0.025 }                 // 3 点几乎立刻满幅
             if a > span - 0.025 { envelope = (span - a) / 0.025 }  // 12 点同样
-            let r = waveR + dualWaveAmplitude(a, t, envelope) * 4.6
+            let r = waveR + dualWaveAmplitude(a, t, envelope) * 7.6
             let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
             if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
         }
@@ -1888,11 +1895,13 @@ final class PanelRenderer {
         //    增长率才是占用率：起点固定不动，只让末端随 CPU/GPU 变化。
         let cpu = max(0, min(100, s.cpuUsage))
         let gpu = max(0, min(100, s.gpuUsage ?? 0))
-        let pinkSweep = 0.30 + cpu / 100 * 1.20             // 3 点 → 12 点
-        let cyanSweep = 0.30 + gpu / 100 * 1.15             // 3 点 → 6 点
+        // 长度严格随占用率走：0% 时只有一小截，100% 时到顶/到底。
+        let pinkSweep = 0.12 + cpu / 100 * 1.38             // 3 点 → 12 点
+        let cyanSweep = 0.12 + gpu / 100 * 1.33             // 3 点 → 6 点
         bandArc(c, notchR + 9, 0.0, -pinkSweep, 12,
                 [Self.rgb(236, 26, 198), Self.rgb(255, 62, 190)], ctx)
-        bandArc(c, radius - 11, 0.0, cyanSweep, 12,
+        // 青弧比粉弧更靠圆心（用户要求「绿色再往中心一些」）
+        bandArc(c, radius - 22, 0.0, cyanSweep, 12,
                 [Self.rgb(40, 214, 226), Self.rgb(96, 246, 234)], ctx)
 
         // 中央数据：每 5 秒在「GPU 温度 / 转速」与「CPU 占用 / 频率」之间轮换，
